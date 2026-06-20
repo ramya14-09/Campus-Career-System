@@ -7,7 +7,7 @@ function CareerAnalysis() {
   const [showFileUpload, setShowFileUpload] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [analysis, setAnalysis] = useState(null);
-  const [roadmap, setRoadmap] = useState(null);
+  const [roadmaps, setRoadmaps] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -52,11 +52,9 @@ function CareerAnalysis() {
       const formData = new FormData();
       formData.append('file', selectedFile);
       
-      const response = await fetch('http://localhost:5000/api/ai/resume/upload', {
+      const baseApi = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+      const response = await fetch(`${baseApi}/ai/resume/upload-public`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
         body: formData
       });
 
@@ -64,8 +62,10 @@ function CareerAnalysis() {
         throw new Error('Failed to upload file');
       }
 
-      const data = await response.json();
-      setResume(data);
+      const resData = await response.json();
+      const uploadedResume = resData.resume || resData;
+      setResume(uploadedResume);
+      setRoadmaps(resData.roadmaps || {});
       setShowFileUpload(false);
       setSelectedFile(null);
       setError(null);
@@ -85,7 +85,7 @@ function CareerAnalysis() {
       setLoading(true);
       const data = await apiCall('/ai/analyze', 'POST', { jobPostingId: jobId });
       setAnalysis(data);
-      setRoadmap(null);
+      setRoadmaps({});
     } catch (error) {
       setError('Failed to analyze file');
     } finally {
@@ -101,7 +101,7 @@ function CareerAnalysis() {
     try {
       setLoading(true);
       const data = await apiCall('/ai/roadmap', 'POST', { jobPostingId: jobId });
-      setRoadmap(data);
+      setRoadmaps(prev => ({ ...prev, [jobId]: data }));
     } catch (error) {
       setError('Failed to generate roadmap');
     } finally {
@@ -195,40 +195,48 @@ function CareerAnalysis() {
         </div>
       )}
 
-      {/* Roadmap Section */}
-      {roadmap && (
-        <div className="roadmap-section">
-          <h3>🛣️ Career Roadmap</h3>
-          <div className="roadmap-card">
-            <p><strong>Target Role:</strong> {roadmap.targetRole}</p>
-            <p><strong>Current Level:</strong> {roadmap.currentLevel}</p>
-            <p><strong>Match Percentage:</strong> {roadmap.matchPercentage}%</p>
+      {/* Roadmaps Section (one per job) */}
+      {roadmaps && Object.keys(roadmaps).length > 0 && (
+        <div className="roadmaps-section">
+          <h3>🛣️ Generated Roadmaps</h3>
+          <div className="list-container">
+            {Object.entries(roadmaps).map(([jobId, rm]) => {
+              const job = jobs.find(j => j._id === jobId) || {};
+              return (
+                <div key={jobId} className="roadmap-card">
+                  <h4>{job.title || rm.targetRole} {job.company ? ` - ${job.company}` : ''}</h4>
+                  <p><strong>Target Role:</strong> {rm.targetRole}</p>
+                  <p><strong>Current Level:</strong> {rm.currentLevel}</p>
+                  <p><strong>Match Percentage:</strong> {rm.matchPercentage}%</p>
 
-            <h4>Recommendations</h4>
-            <div className="recommendations">
-              {roadmap.recommendations.map((rec, idx) => (
-                <div key={idx} className="recommendation">
-                  <p><strong>{rec.skill}</strong> - Priority: {rec.priority}</p>
-                  <p>Resources: {rec.resources.join(', ')}</p>
-                  <p>Time: {rec.estimatedTime}</p>
-                </div>
-              ))}
-            </div>
+                  <h4>Recommendations</h4>
+                  <div className="recommendations">
+                    {rm.recommendations.map((rec, idx) => (
+                      <div key={idx} className="recommendation">
+                        <p><strong>{rec.skill}</strong> - Priority: {rec.priority}</p>
+                        <p>Resources: {rec.resources.join(', ')}</p>
+                        <p>Time: {rec.estimatedTime}</p>
+                      </div>
+                    ))}
+                  </div>
 
-            <h4>Learning Phases</h4>
-            <div className="phases">
-              {roadmap.roadmapSteps.map((step, idx) => (
-                <div key={idx} className="phase">
-                  <h5>Phase {step.phase}: {step.title}</h5>
-                  <p>{step.description}</p>
-                  <p><strong>Duration:</strong> {step.duration}</p>
-                  <p><strong>Activities:</strong></p>
-                  <ul>
-                    {step.activities.map((activity, i) => <li key={i}>{activity}</li>)}
-                  </ul>
+                  <h4>Learning Phases</h4>
+                  <div className="phases">
+                    {rm.roadmapSteps.map((step, idx) => (
+                      <div key={idx} className="phase">
+                        <h5>Phase {step.phase}: {step.title}</h5>
+                        <p>{step.description}</p>
+                        <p><strong>Duration:</strong> {step.duration}</p>
+                        <p><strong>Activities:</strong></p>
+                        <ul>
+                          {step.activities.map((activity, i) => <li key={i}>{activity}</li>)}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
       )}

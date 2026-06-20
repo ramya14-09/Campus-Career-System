@@ -93,15 +93,14 @@ router.get('/roadmaps', auth, async (req, res) => {
   }
 });
 
-// Upload resume file
+// Upload resume file (authenticated)
 router.post('/resume/upload', auth, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    // Create resume from uploaded file
-    // For now, we'll use mock data extracted from filename and default values
+    // Create resume from uploaded file (authenticated user)
     const fileName = req.file.originalname;
     const mockResume = {
       userId: req.userId,
@@ -144,7 +143,68 @@ router.post('/resume/upload', auth, upload.single('file'), async (req, res) => {
     }
 
     await resume.save();
-    res.status(201).json(resume);
+    // Also generate roadmaps for sample job postings for convenience
+    const jobPostings = aiService.getSampleJobPostings();
+    const roadmaps = {};
+    jobPostings.forEach(j => {
+      const analysis = aiService.analyzeResume(resume, j);
+      roadmaps[j._id] = aiService.generateRoadmap(resume, j, analysis);
+    });
+
+    res.status(201).json({ resume, roadmaps });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Public upload endpoint (no auth) - will not persist resume but returns generated roadmaps
+router.post('/resume/upload-public', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const fileName = req.file.originalname;
+    const mockResume = {
+      skills: ['Problem Solving', 'Communication', 'Team Work', 'Time Management'],
+      experience: [
+        {
+          company: 'Current Company',
+          position: 'Professional',
+          duration: '1-3 years',
+          description: 'Uploaded from file: ' + fileName
+        }
+      ],
+      education: [
+        {
+          institution: 'University',
+          degree: 'Bachelor',
+          field: 'Computer Science',
+          year: 2024
+        }
+      ],
+      projects: [
+        {
+          title: 'Project from file',
+          description: 'Details from uploaded file: ' + fileName,
+          technologies: ['JavaScript', 'React'],
+          link: '#'
+        }
+      ],
+      certifications: ['File Upload Certificate'],
+      fileUrl: req.file.filename,
+      fileName: fileName
+    };
+
+    // Generate roadmaps for sample job postings (do not persist resume)
+    const jobPostings = aiService.getSampleJobPostings();
+    const roadmaps = {};
+    jobPostings.forEach(j => {
+      const analysis = aiService.analyzeResume(mockResume, j);
+      roadmaps[j._id] = aiService.generateRoadmap(mockResume, j, analysis);
+    });
+
+    res.status(201).json({ resume: mockResume, roadmaps });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
